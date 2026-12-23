@@ -1,0 +1,219 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Window
+    x:Class="ArchVideo.MainWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:ArchVideo"
+    xmlns:models="using:ArchVideo.Models"
+    xmlns:vlc="using:LibVLCSharp.Platforms.Windows">
+
+    <Grid x:Name="RootGrid" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- ===================== Title bar ===================== -->
+        <Grid x:Name="AppTitleBar" Grid.Row="0" Height="48" Background="Transparent">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" Spacing="10">
+                <FontIcon Glyph="&#xE714;" FontSize="16" VerticalAlignment="Center"/>
+                <TextBlock Text="ArchVideo" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="14"/>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0" Spacing="4">
+                <Button x:Name="OpenButton" Click="OpenButton_Click" Background="Transparent" ToolTipService.ToolTip="Открыть файл (Ctrl+O)">
+                    <FontIcon Glyph="&#xE8E5;" FontSize="16"/>
+                </Button>
+                <Button x:Name="AddSubtitleButton" Click="AddSubtitleButton_Click" Background="Transparent" ToolTipService.ToolTip="Добавить субтитры">
+                    <FontIcon Glyph="&#xED56;" FontSize="16"/>
+                </Button>
+                <ComboBox x:Name="AudioTrackCombo" MinWidth="120" SelectionChanged="AudioTrackCombo_SelectionChanged" ToolTipService.ToolTip="Аудиодорожка"/>
+                <ComboBox x:Name="SubtitleTrackCombo" MinWidth="120" SelectionChanged="SubtitleTrackCombo_SelectionChanged" ToolTipService.ToolTip="Субтитры"/>
+                <ComboBox x:Name="SpeedCombo" MinWidth="76" SelectionChanged="SpeedCombo_SelectionChanged" ToolTipService.ToolTip="Скорость">
+                    <x:String>0.25×</x:String>
+                    <x:String>0.5×</x:String>
+                    <x:String>0.75×</x:String>
+                    <x:String>1×</x:String>
+                    <x:String>1.25×</x:String>
+                    <x:String>1.5×</x:String>
+                    <x:String>2×</x:String>
+                </ComboBox>
+                <Button x:Name="FullscreenButton" Click="FullscreenButton_Click" Background="Transparent" ToolTipService.ToolTip="Во весь экран (F)">
+                    <FontIcon Glyph="&#xE740;" FontSize="16"/>
+                </Button>
+                <Button x:Name="MoreButton" Background="Transparent" ToolTipService.ToolTip="Ещё">
+                    <Button.Flyout>
+                        <MenuFlyout>
+                            <ToggleMenuFlyoutItem x:Name="SidebarToggle" Text="Плейлист" Click="SidebarToggle_Click" IsChecked="True"/>
+                            <MenuFlyoutSeparator/>
+                            <ToggleMenuFlyoutItem x:Name="LoopToggle" Text="Повтор" Click="LoopToggle_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="ShuffleToggle" Text="Перемешать" Click="ShuffleToggle_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="AutoHideToggle" Text="Скрывать панель" Click="AutoHideToggle_Click" IsChecked="True"/>
+                            <MenuFlyoutSeparator/>
+                            <MenuFlyoutItem x:Name="SnapshotMenuItem" Text="Снимок кадра" Click="SnapshotMenuItem_Click">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE722;"/>
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutItem x:Name="InfoMenuItem" Text="Информация о файле" Click="InfoMenuItem_Click">
+                                <MenuFlyoutItem.Icon>
+                                    <FontIcon Glyph="&#xE946;"/>
+                                </MenuFlyoutItem.Icon>
+                            </MenuFlyoutItem>
+                            <MenuFlyoutSeparator/>
+                            <ToggleMenuFlyoutItem x:Name="PassthroughToggle" Text="Dolby Atmos / passthrough (HDMI)" Click="PassthroughToggle_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="ToneMappingToggle" Text="HDR → SDR tone mapping" Click="ToneMappingToggle_Click" IsChecked="True"/>
+                            <MenuFlyoutSubItem x:Name="AspectRatioMenuItem" Text="Соотношение сторон">
+                                <MenuFlyoutItem Text="По умолчанию" Tag="Default" Click="AspectRatio_Click"/>
+                                <MenuFlyoutItem Text="16:9" Tag="16:9" Click="AspectRatio_Click"/>
+                                <MenuFlyoutItem Text="4:3" Tag="4:3" Click="AspectRatio_Click"/>
+                                <MenuFlyoutItem Text="21:9" Tag="21:9" Click="AspectRatio_Click"/>
+                                <MenuFlyoutItem Text="1:1" Tag="1:1" Click="AspectRatio_Click"/>
+                            </MenuFlyoutSubItem>
+                        </MenuFlyout>
+                    </Button.Flyout>
+                    <FontIcon Glyph="&#xE712;" FontSize="16"/>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- ===================== Content ===================== -->
+        <Grid Grid.Row="1" ColumnSpacing="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition x:Name="SidebarColumn" Width="320"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Video area -->
+            <Grid x:Name="VideoArea" Grid.Column="0" Background="Black"
+                  PointerMoved="VideoArea_PointerMoved" PointerExited="VideoArea_PointerExited">
+                <vlc:VideoView x:Name="PlayerView"/>
+
+                <StackPanel x:Name="Placeholder" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" IsHitTestVisible="False">
+                    <FontIcon Glyph="&#xE714;" FontSize="56" Foreground="#55FFFFFF"/>
+                    <TextBlock Text="Перетащите видео сюда" Foreground="#AAFFFFFF" FontSize="16" HorizontalAlignment="Center"/>
+                    <TextBlock Text="или нажмите «Открыть файл»" Foreground="#66FFFFFF" FontSize="13" HorizontalAlignment="Center"/>
+                </StackPanel>
+
+                <!-- Transport bar overlay -->
+                <Border x:Name="TransportBar" VerticalAlignment="Bottom" Background="#B2000000" Padding="12,6,12,8">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <Slider x:Name="SeekSlider" Grid.Row="0" Minimum="0" Maximum="1000" Value="0"
+                                PointerPressed="SeekSlider_PointerPressed"
+                                PointerReleased="SeekSlider_PointerReleased"
+                                PointerCaptureLost="SeekSlider_PointerReleased"
+                                PointerCanceled="SeekSlider_PointerReleased"
+                                ValueChanged="SeekSlider_ValueChanged"/>
+
+                        <Grid Grid.Row="1" Margin="0,4,0,0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Button x:Name="PrevButton" Grid.Column="0" Click="PrevButton_Click" Background="Transparent" ToolTipService.ToolTip="Предыдущий (Ctrl+P)">
+                                <FontIcon Glyph="&#xE892;" FontSize="16"/>
+                            </Button>
+                            <Button x:Name="PlayButton" Grid.Column="1" Click="PlayButton_Click" Background="Transparent" ToolTipService.ToolTip="Играть / пауза (Space)">
+                                <FontIcon x:Name="PlayGlyph" Glyph="&#xE768;" FontSize="20"/>
+                            </Button>
+                            <Button x:Name="NextButton" Grid.Column="2" Click="NextButton_Click" Background="Transparent" ToolTipService.ToolTip="Следующий (Ctrl+N)">
+                                <FontIcon Glyph="&#xE893;" FontSize="16"/>
+                            </Button>
+                            <Button x:Name="StopButton" Grid.Column="3" Click="StopButton_Click" Background="Transparent" ToolTipService.ToolTip="Стоп">
+                                <FontIcon Glyph="&#xE71A;" FontSize="16"/>
+                            </Button>
+
+                            <TextBlock x:Name="TimeLabel" Grid.Column="4" Text="0:00" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="12" Foreground="#CCFFFFFF"/>
+                            <TextBlock Grid.Column="5"/>
+
+                            <Button x:Name="VolumeButton" Grid.Column="6" Click="VolumeButton_Click" Background="Transparent" ToolTipService.ToolTip="Звук (M)">
+                                <FontIcon x:Name="VolumeGlyph" Glyph="&#xE767;" FontSize="16"/>
+                            </Button>
+                            <Slider x:Name="VolumeSlider" Grid.Column="7" Width="90" Minimum="0" Maximum="100" Value="80"
+                                    ValueChanged="VolumeSlider_ValueChanged" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="DurationLabel" Grid.Column="8" Text="/ 0:00" VerticalAlignment="Center" Margin="6,0,6,0" FontSize="12" Foreground="#99FFFFFF"/>
+                        </Grid>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- Sidebar -->
+            <Grid x:Name="Sidebar" Grid.Column="1" Background="{ThemeResource LayerFillColorDefaultBrush}">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Padding="12,12,12,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Плейлист" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="PlaylistCountText" Grid.Column="1" Text="0" Foreground="{ThemeResource TextFillColorSecondaryBrush}" VerticalAlignment="Center"/>
+                </Grid>
+
+                <ListView x:Name="PlaylistList" Grid.Row="1" SelectionMode="Single"
+                          ItemClick="PlaylistList_ItemClick" IsItemClickEnabled="True"
+                          AllowDrop="True" DragOver="PlaylistList_DragOver" Drop="PlaylistList_Drop">
+                    <ListView.ItemTemplate>
+                        <DataTemplate x:DataType="models:VideoItem">
+                            <Grid Padding="4,6" ColumnSpacing="8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <FontIcon Grid.Column="0" Glyph="&#xE768;" FontSize="12" VerticalAlignment="Center"
+                                          Visibility="{x:Bind PlayingVisibility, Mode=OneWay}"/>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{x:Bind MetaText, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListView.ItemTemplate>
+                </ListView>
+
+                <StackPanel Grid.Row="2" Orientation="Horizontal" Padding="12,8" Spacing="8">
+                    <Button x:Name="AddFilesButton" Click="OpenButton_Click" ToolTipService.ToolTip="Добавить файлы">
+                        <FontIcon Glyph="&#xE710;" FontSize="16"/>
+                    </Button>
+                    <Button x:Name="AddFolderButton" Click="OpenFolderButton_Click" ToolTipService.ToolTip="Добавить папку">
+                        <FontIcon Glyph="&#xE8B7;" FontSize="16"/>
+                    </Button>
+                    <Button x:Name="ClearPlaylistButton" Click="ClearPlaylistButton_Click" ToolTipService.ToolTip="Очистить">
+                        <FontIcon Glyph="&#xE74D;" FontSize="16"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Grid>
+
+        <!-- Drag & drop overlay -->
+        <Border x:Name="DragOverlay" Grid.RowSpan="2" Background="#99000000" Visibility="Collapsed" IsHitTestVisible="False">
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="8">
+                <FontIcon Glyph="&#xE7B8;" FontSize="48" Foreground="White"/>
+                <TextBlock Text="Отпустите, чтобы добавить" Foreground="White" FontSize="16"/>
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>
