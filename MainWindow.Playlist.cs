@@ -43,7 +43,7 @@ public sealed partial class MainWindow
 
             if (paths.Count == 0) return;
 
-            AddPaths(paths);
+            AddPaths(paths, autoPlayFirst: false);
             var index = FindIndexByPath(paths[0]);
             if (index >= 0) PlayAt(index, autoPlay: true);
         }
@@ -135,23 +135,32 @@ public sealed partial class MainWindow
 
     // ===================== Playlist =====================
 
-    private void AddPaths(IEnumerable<string> paths)
+    private void AddPaths(IEnumerable<string> paths, bool autoPlayFirst = true)
     {
+        if (paths is not IList<string> list) list = paths.ToList();
+
         var added = 0;
-        foreach (var path in paths)
+        foreach (var path in list)
         {
             if (FindIndexByPath(path) >= 0) continue;
             _view.Add(new VideoItem(path));
             added++;
         }
 
-        if (added == 0) return;
-        UpdatePlaylistCount();
+        if (added > 0) UpdatePlaylistCount();
 
-        if (_current == null && _view.Count > 0)
+        // Play the first requested file when nothing is loaded. This also covers
+        // re-opening a file that is already in the playlist (for example after Stop).
+        if (!autoPlayFirst || _current != null) return;
+
+        var target = -1;
+        foreach (var path in list)
         {
-            PlayAt(0, autoPlay: false);
+            target = FindIndexByPath(path);
+            if (target >= 0) break;
         }
+        if (target < 0 && _view.Count > 0) target = 0;
+        if (target >= 0) PlayAt(target, autoPlay: true);
     }
 
     private int FindIndexByPath(string path)
@@ -178,6 +187,13 @@ public sealed partial class MainWindow
         _engine.Unload();
         if (_current != null) _current.IsPlaying = false;
         _current = null;
+        _pendingSeekSeconds = null;
+        _seekTargetSeconds = null;
+        _seekLockUntil = default;
+        _comboPath = null;
+        _hideTimer.Stop();
+        SetTransportHidden(false);
+        try { PlaylistList.SelectedIndex = -1; } catch { }
         _view.Clear();
         _shuffleBag.Clear();
         UpdatePlaylistCount();
@@ -211,9 +227,22 @@ public sealed partial class MainWindow
         _current.IsPlaying = true;
 
         _pendingSeekSeconds = null;
+        _seekTargetSeconds = null;
+        _seekLockUntil = default;
         _comboPath = null;
+        _hideTimer.Stop();
+        SetTransportHidden(false);
+
+        try
+        {
+            PlaylistList.SelectedIndex = index;
+            PlaylistList.ScrollIntoView(_current);
+        }
+        catch { }
+
         _engine.Load(_current.FilePath, autoPlay);
         UpdatePlaylistCount();
+        UpdatePlaybackUi();
     }
 
     private void PlayNext(bool fromUser)
@@ -227,13 +256,27 @@ public sealed partial class MainWindow
         }
 
         var idx = _current != null ? _view.IndexOf(_current) : -1;
-        var next = idx + 1;
-        if (next >= _view.Count)
+
+        if (!fromUser)
         {
-            if (!fromUser) return;
-            next = 0;
+            for (var i = idx + 1; i < _view.Count; i++)
+            {
+                if (_view[i].IsUnplayable) continue;
+                PlayAt(i, autoPlay: true);
+                return;
+            }
+            return;
         }
-        PlayAt(next, autoPlay: true);
+
+        var start = Math.Max(idx, -1);
+        for (var n = 1; n <= _view.Count; n++)
+        {
+            var i = start + n;
+            if (i >= _view.Count) i -= _view.Count;
+            if (_view[i].IsUnplayable) continue;
+            PlayAt(i, autoPlay: true);
+            return;
+        }
     }
 
     private void PlayPrevious(bool fromUser)
@@ -241,18 +284,36 @@ public sealed partial class MainWindow
         if (_view.Count == 0) return;
 
         var idx = _current != null ? _view.IndexOf(_current) : 0;
-        var prev = idx - 1;
-        if (prev < 0) prev = fromUser ? _view.Count - 1 : 0;
-        PlayAt(prev, autoPlay: true);
+        for (var n = 1; n <= _view.Count; n++)
+        {
+            var i = idx - n;
+            if (i < 0)
+            {
+                if (!fromUser)
+                {
+                    i = 0;
+                }
+                else
+                {
+                    i += _view.Count;
+                }
+            }
+            if (_view[i].IsUnplayable) continue;
+            PlayAt(i, autoPlay: true);
+            return;
+        }
     }
 
     private void PlayNextShuffle()
     {
+        var candidates = _view.Where(v => v != _current && !v.IsUnplayable).ToList();
+        if (candidates.Count == 0) return;
+
+        _shuffleBag.RemoveAll(v => !_view.Contains(v) || v.IsUnplayable || v == _current);
         if (_shuffleBag.Count == 0)
         {
-            _shuffleBag.AddRange(_view.Where(v => v != _current));
+            _shuffleBag.AddRange(candidates);
         }
-        if (_shuffleBag.Count == 0) return;
 
         var item = _shuffleBag[Random.Shared.Next(_shuffleBag.Count)];
         _shuffleBag.Remove(item);
@@ -277,6 +338,7 @@ public sealed partial class MainWindow
 
     private async void RootGrid_Drop(object sender, DragEventArgs e)
     {
+        e.Handled = true;
         await ProcessDropAsync(e);
     }
 
@@ -290,6 +352,7 @@ public sealed partial class MainWindow
 
     private async void PlaylistList_Drop(object sender, DragEventArgs e)
     {
+        e.Handled = true;
         await ProcessDropAsync(e);
     }
 

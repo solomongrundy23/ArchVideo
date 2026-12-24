@@ -7,35 +7,54 @@
     xmlns:models="using:ArchVideo.Models"
     xmlns:vlc="using:LibVLCSharp.Platforms.Windows">
 
-    <Grid x:Name="RootGrid" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+    <Grid x:Name="RootGrid" RequestedTheme="Dark" Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.Resources>
+            <Style x:Key="IconButtonStyle" TargetType="Button">
+                <Setter Property="Width" Value="36"/>
+                <Setter Property="Height" Value="32"/>
+                <Setter Property="Padding" Value="0"/>
+                <Setter Property="Background" Value="Transparent"/>
+                <Setter Property="BorderThickness" Value="0"/>
+                <Setter Property="HorizontalAlignment" Value="Left"/>
+                <Setter Property="VerticalAlignment" Value="Center"/>
+                <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                <Setter Property="VerticalContentAlignment" Value="Center"/>
+            </Style>
+            <Style x:Key="TransportButtonStyle" TargetType="Button" BasedOn="{StaticResource IconButtonStyle}">
+                <Setter Property="Width" Value="38"/>
+                <Setter Property="Height" Value="34"/>
+            </Style>
+        </Grid.Resources>
+
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
         <!-- ===================== Title bar ===================== -->
-        <Grid x:Name="AppTitleBar" Grid.Row="0" Height="48" Background="Transparent">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="Auto"/>
-                <ColumnDefinition Width="*"/>
-                <ColumnDefinition Width="Auto"/>
-            </Grid.ColumnDefinitions>
+        <Grid x:Name="TitleBarRoot" Grid.Row="0" Height="48">
+            <!-- Drag region (passed to Window.SetTitleBar). Interactive controls are a sibling above it. -->
+            <Grid x:Name="AppTitleBar" Background="Transparent">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" Spacing="10">
+                    <FontIcon Glyph="&#xE714;" FontSize="16" VerticalAlignment="Center"/>
+                    <TextBlock Text="ArchVideo" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="14"/>
+                </StackPanel>
+            </Grid>
 
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" Spacing="10">
-                <FontIcon Glyph="&#xE714;" FontSize="16" VerticalAlignment="Center"/>
-                <TextBlock Text="ArchVideo" FontWeight="SemiBold" VerticalAlignment="Center" FontSize="14"/>
-            </StackPanel>
-
-            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0" Spacing="4">
-                <Button x:Name="OpenButton" Click="OpenButton_Click" Background="Transparent" ToolTipService.ToolTip="Открыть файл (Ctrl+O)">
+            <StackPanel x:Name="TitleBarControls" Orientation="Horizontal" HorizontalAlignment="Right"
+                        VerticalAlignment="Center" Margin="0,0,144,0" Spacing="4">
+                <Button Style="{StaticResource IconButtonStyle}" Click="OpenButton_Click" ToolTipService.ToolTip="Открыть файл (Ctrl+O)">
                     <FontIcon Glyph="&#xE8E5;" FontSize="16"/>
                 </Button>
-                <Button x:Name="AddSubtitleButton" Click="AddSubtitleButton_Click" Background="Transparent" ToolTipService.ToolTip="Добавить субтитры">
+                <Button Style="{StaticResource IconButtonStyle}" Click="AddSubtitleButton_Click" ToolTipService.ToolTip="Добавить субтитры">
                     <FontIcon Glyph="&#xED56;" FontSize="16"/>
                 </Button>
-                <ComboBox x:Name="AudioTrackCombo" MinWidth="120" SelectionChanged="AudioTrackCombo_SelectionChanged" ToolTipService.ToolTip="Аудиодорожка"/>
-                <ComboBox x:Name="SubtitleTrackCombo" MinWidth="120" SelectionChanged="SubtitleTrackCombo_SelectionChanged" ToolTipService.ToolTip="Субтитры"/>
-                <ComboBox x:Name="SpeedCombo" MinWidth="76" SelectionChanged="SpeedCombo_SelectionChanged" ToolTipService.ToolTip="Скорость">
+                <ComboBox x:Name="AudioTrackCombo" Width="168" VerticalAlignment="Center" PlaceholderText="Аудио"
+                          SelectionChanged="AudioTrackCombo_SelectionChanged" ToolTipService.ToolTip="Аудиодорожка"/>
+                <ComboBox x:Name="SubtitleTrackCombo" Width="150" VerticalAlignment="Center" PlaceholderText="Субтитры"
+                          SelectionChanged="SubtitleTrackCombo_SelectionChanged" ToolTipService.ToolTip="Субтитры"/>
+                <ComboBox x:Name="SpeedCombo" Width="82" VerticalAlignment="Center" SelectionChanged="SpeedCombo_SelectionChanged"
+                          ToolTipService.ToolTip="Скорость">
                     <x:String>0.25×</x:String>
                     <x:String>0.5×</x:String>
                     <x:String>0.75×</x:String>
@@ -44,15 +63,15 @@
                     <x:String>1.5×</x:String>
                     <x:String>2×</x:String>
                 </ComboBox>
-                <Button x:Name="FullscreenButton" Click="FullscreenButton_Click" Background="Transparent" ToolTipService.ToolTip="Во весь экран (F)">
-                    <FontIcon Glyph="&#xE740;" FontSize="16"/>
+                <Button x:Name="FullscreenButton" Style="{StaticResource IconButtonStyle}" Click="FullscreenButton_Click" ToolTipService.ToolTip="Во весь экран (F / F11)">
+                    <FontIcon x:Name="FullscreenGlyph" Glyph="&#xE740;" FontSize="16"/>
                 </Button>
-                <Button x:Name="MoreButton" Background="Transparent" ToolTipService.ToolTip="Ещё">
+                <Button x:Name="MoreButton" Style="{StaticResource IconButtonStyle}" ToolTipService.ToolTip="Ещё">
                     <Button.Flyout>
-                        <MenuFlyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
                             <ToggleMenuFlyoutItem x:Name="SidebarToggle" Text="Плейлист" Click="SidebarToggle_Click" IsChecked="True"/>
                             <MenuFlyoutSeparator/>
-                            <ToggleMenuFlyoutItem x:Name="LoopToggle" Text="Повтор" Click="LoopToggle_Click"/>
+                            <ToggleMenuFlyoutItem x:Name="LoopToggle" Text="Повтор файла" Click="LoopToggle_Click"/>
                             <ToggleMenuFlyoutItem x:Name="ShuffleToggle" Text="Перемешать" Click="ShuffleToggle_Click"/>
                             <ToggleMenuFlyoutItem x:Name="AutoHideToggle" Text="Скрывать панель" Click="AutoHideToggle_Click" IsChecked="True"/>
                             <MenuFlyoutSeparator/>
@@ -92,8 +111,12 @@
 
             <!-- Video area -->
             <Grid x:Name="VideoArea" Grid.Column="0" Background="Black"
-                  PointerMoved="VideoArea_PointerMoved" PointerExited="VideoArea_PointerExited">
+                  PointerMoved="VideoArea_PointerMoved" PointerExited="VideoArea_PointerExited"
+                  PointerPressed="VideoArea_PointerPressed">
                 <vlc:VideoView x:Name="PlayerView"/>
+
+                <!-- libVLC keeps painting the last frame after Stop/Unload; cover it when no media is loaded. -->
+                <Border x:Name="VideoCover" Background="Black" Visibility="Collapsed" IsHitTestVisible="False"/>
 
                 <StackPanel x:Name="Placeholder" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12" IsHitTestVisible="False">
                     <FontIcon Glyph="&#xE714;" FontSize="56" Foreground="#55FFFFFF"/>
@@ -102,21 +125,19 @@
                 </StackPanel>
 
                 <!-- Transport bar overlay -->
-                <Border x:Name="TransportBar" VerticalAlignment="Bottom" Background="#B2000000" Padding="12,6,12,8">
+                <Border x:Name="TransportBar" VerticalAlignment="Bottom" Background="#B3000000" Padding="12,4,12,8" Visibility="Collapsed">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
 
-                        <Slider x:Name="SeekSlider" Grid.Row="0" Minimum="0" Maximum="1000" Value="0"
-                                PointerPressed="SeekSlider_PointerPressed"
-                                PointerReleased="SeekSlider_PointerReleased"
-                                PointerCaptureLost="SeekSlider_PointerReleased"
-                                PointerCanceled="SeekSlider_PointerReleased"
+                        <Slider x:Name="SeekSlider" Grid.Row="0" Minimum="0" Maximum="1" Value="0"
+                                IsThumbToolTipEnabled="False" StepFrequency="1" SmallChange="1" LargeChange="10"
+                                VerticalAlignment="Center"
                                 ValueChanged="SeekSlider_ValueChanged"/>
 
-                        <Grid Grid.Row="1" Margin="0,4,0,0">
+                        <Grid Grid.Row="1" Margin="0,2,0,0">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
@@ -127,30 +148,34 @@
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
 
-                            <Button x:Name="PrevButton" Grid.Column="0" Click="PrevButton_Click" Background="Transparent" ToolTipService.ToolTip="Предыдущий (Ctrl+P)">
+                            <Button Grid.Column="0" Style="{StaticResource TransportButtonStyle}" Click="PrevButton_Click" ToolTipService.ToolTip="Предыдущий (Ctrl+P)">
                                 <FontIcon Glyph="&#xE892;" FontSize="16"/>
                             </Button>
-                            <Button x:Name="PlayButton" Grid.Column="1" Click="PlayButton_Click" Background="Transparent" ToolTipService.ToolTip="Играть / пауза (Space)">
+                            <Button x:Name="PlayButton" Grid.Column="1" Style="{StaticResource TransportButtonStyle}" Click="PlayButton_Click" ToolTipService.ToolTip="Играть / пауза (Space)">
                                 <FontIcon x:Name="PlayGlyph" Glyph="&#xE768;" FontSize="20"/>
                             </Button>
-                            <Button x:Name="NextButton" Grid.Column="2" Click="NextButton_Click" Background="Transparent" ToolTipService.ToolTip="Следующий (Ctrl+N)">
+                            <Button Grid.Column="2" Style="{StaticResource TransportButtonStyle}" Click="NextButton_Click" ToolTipService.ToolTip="Следующий (Ctrl+N)">
                                 <FontIcon Glyph="&#xE893;" FontSize="16"/>
                             </Button>
-                            <Button x:Name="StopButton" Grid.Column="3" Click="StopButton_Click" Background="Transparent" ToolTipService.ToolTip="Стоп">
+                            <Button Grid.Column="3" Style="{StaticResource TransportButtonStyle}" Click="StopButton_Click" ToolTipService.ToolTip="Стоп">
                                 <FontIcon Glyph="&#xE71A;" FontSize="16"/>
                             </Button>
 
-                            <TextBlock x:Name="TimeLabel" Grid.Column="4" Text="0:00" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="12" Foreground="#CCFFFFFF"/>
-                            <TextBlock Grid.Column="5"/>
+                            <TextBlock x:Name="TimeLabel" Grid.Column="4" Text="0:00" VerticalAlignment="Center" Margin="10,0,0,0" FontSize="12" Foreground="#E6FFFFFF"/>
+                            <TextBlock x:Name="DurationLabel" Grid.Column="5" Text="/ 0:00" VerticalAlignment="Center" Margin="6,0,0,0" HorizontalAlignment="Left" FontSize="12" Foreground="#99FFFFFF"/>
 
-                            <Button x:Name="VolumeButton" Grid.Column="6" Click="VolumeButton_Click" Background="Transparent" ToolTipService.ToolTip="Звук (M)">
+                            <Button Grid.Column="6" Style="{StaticResource TransportButtonStyle}" Click="VolumeButton_Click" ToolTipService.ToolTip="Звук (M / Ctrl+M)">
                                 <FontIcon x:Name="VolumeGlyph" Glyph="&#xE767;" FontSize="16"/>
                             </Button>
                             <Slider x:Name="VolumeSlider" Grid.Column="7" Width="90" Minimum="0" Maximum="100" Value="80"
-                                    ValueChanged="VolumeSlider_ValueChanged" VerticalAlignment="Center"/>
-                            <TextBlock x:Name="DurationLabel" Grid.Column="8" Text="/ 0:00" VerticalAlignment="Center" Margin="6,0,6,0" FontSize="12" Foreground="#99FFFFFF"/>
+                                    IsThumbToolTipEnabled="False" VerticalAlignment="Center" Margin="2,0,0,0"
+                                    ValueChanged="VolumeSlider_ValueChanged"/>
+                            <Button Grid.Column="8" Style="{StaticResource TransportButtonStyle}" Click="SnapshotMenuItem_Click" ToolTipService.ToolTip="Снимок кадра">
+                                <FontIcon Glyph="&#xE722;" FontSize="16"/>
+                            </Button>
                         </Grid>
                     </Grid>
                 </Border>
@@ -164,7 +189,7 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <Grid Grid.Row="0" Padding="12,12,12,8">
+                <Grid Grid.Row="0" Padding="14,12,14,8">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
@@ -176,16 +201,23 @@
                 <ListView x:Name="PlaylistList" Grid.Row="1" SelectionMode="Single"
                           ItemClick="PlaylistList_ItemClick" IsItemClickEnabled="True"
                           AllowDrop="True" DragOver="PlaylistList_DragOver" Drop="PlaylistList_Drop">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="MinHeight" Value="44"/>
+                            <Setter Property="Padding" Value="6,2"/>
+                        </Style>
+                    </ListView.ItemContainerStyle>
                     <ListView.ItemTemplate>
                         <DataTemplate x:DataType="models:VideoItem">
-                            <Grid Padding="4,6" ColumnSpacing="8">
+                            <Grid Padding="2,4" ColumnSpacing="8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="*"/>
                                 </Grid.ColumnDefinitions>
                                 <FontIcon Grid.Column="0" Glyph="&#xE768;" FontSize="12" VerticalAlignment="Center"
                                           Visibility="{x:Bind PlayingVisibility, Mode=OneWay}"/>
-                                <StackPanel Grid.Column="1">
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                     <TextBlock Text="{x:Bind DisplayTitle, Mode=OneWay}" TextTrimming="CharacterEllipsis"/>
                                     <TextBlock Text="{x:Bind MetaText, Mode=OneWay}" FontSize="11" Foreground="{ThemeResource TextFillColorSecondaryBrush}" TextTrimming="CharacterEllipsis"/>
                                 </StackPanel>
@@ -194,19 +226,29 @@
                     </ListView.ItemTemplate>
                 </ListView>
 
-                <StackPanel Grid.Row="2" Orientation="Horizontal" Padding="12,8" Spacing="8">
-                    <Button x:Name="AddFilesButton" Click="OpenButton_Click" ToolTipService.ToolTip="Добавить файлы">
-                        <FontIcon Glyph="&#xE710;" FontSize="16"/>
-                    </Button>
-                    <Button x:Name="AddFolderButton" Click="OpenFolderButton_Click" ToolTipService.ToolTip="Добавить папку">
-                        <FontIcon Glyph="&#xE8B7;" FontSize="16"/>
-                    </Button>
-                    <Button x:Name="ClearPlaylistButton" Click="ClearPlaylistButton_Click" ToolTipService.ToolTip="Очистить">
+                <Grid Grid.Row="2" Padding="12,8" ColumnSpacing="8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Style="{StaticResource IconButtonStyle}" Click="OpenButton_Click" ToolTipService.ToolTip="Добавить файлы (Ctrl+O)">
+                            <FontIcon Glyph="&#xE710;" FontSize="16"/>
+                        </Button>
+                        <Button Style="{StaticResource IconButtonStyle}" Click="OpenFolderButton_Click" ToolTipService.ToolTip="Добавить папку (Ctrl+Shift+O)">
+                            <FontIcon Glyph="&#xE8B7;" FontSize="16"/>
+                        </Button>
+                    </StackPanel>
+                    <Button Grid.Column="1" Style="{StaticResource IconButtonStyle}" Click="ClearPlaylistButton_Click" ToolTipService.ToolTip="Очистить плейлист">
                         <FontIcon Glyph="&#xE74D;" FontSize="16"/>
                     </Button>
-                </StackPanel>
+                </Grid>
             </Grid>
         </Grid>
+
+        <!-- Focus sink: keeps media hotkeys working when nothing else is focused -->
+        <ContentControl x:Name="KeyFocusSink" Grid.RowSpan="2" Width="1" Height="1" Opacity="0"
+                        IsHitTestVisible="False" IsTabStop="True" HorizontalAlignment="Left" VerticalAlignment="Top"/>
 
         <!-- Drag & drop overlay -->
         <Border x:Name="DragOverlay" Grid.RowSpan="2" Background="#99000000" Visibility="Collapsed" IsHitTestVisible="False">

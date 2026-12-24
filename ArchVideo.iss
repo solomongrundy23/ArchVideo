@@ -1,5 +1,5 @@
 #define MyAppName "ArchVideo"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppPublisher "solomongrundy23"
 #define MyAppExeName "ArchVideo.exe"
 

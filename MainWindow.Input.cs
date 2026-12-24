@@ -14,9 +14,9 @@ public sealed partial class MainWindow
         AddAccelerator(VirtualKey.O, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, () => { _ = AddFolderAsync(); });
         AddAccelerator(VirtualKey.N, VirtualKeyModifiers.Control, () => PlayNext(fromUser: true));
         AddAccelerator(VirtualKey.P, VirtualKeyModifiers.Control, () => PlayPrevious(fromUser: true));
-        AddAccelerator(VirtualKey.M, VirtualKeyModifiers.Control, () => { _engine.Muted = !_engine.Muted; UpdateVolumeGlyph(); });
-        AddAccelerator(VirtualKey.Left, VirtualKeyModifiers.Control, () => _engine.SeekRelative(-30));
-        AddAccelerator(VirtualKey.Right, VirtualKeyModifiers.Control, () => _engine.SeekRelative(30));
+        AddAccelerator(VirtualKey.M, VirtualKeyModifiers.Control, ToggleMute);
+        AddAccelerator(VirtualKey.Left, VirtualKeyModifiers.Control, () => SeekRelativeSeconds(-30));
+        AddAccelerator(VirtualKey.Right, VirtualKeyModifiers.Control, () => SeekRelativeSeconds(30));
         AddAccelerator(VirtualKey.Up, VirtualKeyModifiers.Control, () => ChangeVolume(5));
         AddAccelerator(VirtualKey.Down, VirtualKeyModifiers.Control, () => ChangeVolume(-5));
         AddAccelerator(VirtualKey.F, VirtualKeyModifiers.None, ToggleFullscreen);
@@ -37,63 +37,96 @@ public sealed partial class MainWindow
     private void ChangeVolume(int delta)
     {
         var volume = Math.Clamp(_engine.Volume + delta, 0, 100);
-        _engine.Volume = volume;
         VolumeSlider.Value = volume;
+        _engine.Volume = volume;
         UpdateVolumeGlyph();
     }
 
-    private void RootGrid_KeyDown(object sender, KeyRoutedEventArgs e)
+    private void RootGrid_PreviewKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (IsTextInputFocused()) return;
 
+        var ctrl = IsCtrlDown();
         switch (e.Key)
         {
             case VirtualKey.Space:
-                if (IsInteractiveFocused()) return;
-                if (_engine.HasMedia) _engine.TogglePause();
+                if (ctrl || IsKeyOwnedByDropdown()) return;
+                if (_engine.HasMedia)
+                {
+                    _engine.TogglePause();
+                    UpdatePlaybackUi();
+                }
                 e.Handled = true;
                 break;
 
             case VirtualKey.Left:
-                if (IsInteractiveFocused()) return;
-                _engine.SeekRelative(-5);
+                if (ctrl || IsArrowKeyOwnedByFocusedControl()) return;
+                SeekRelativeSeconds(-5);
                 e.Handled = true;
                 break;
 
             case VirtualKey.Right:
-                if (IsInteractiveFocused()) return;
-                _engine.SeekRelative(5);
+                if (ctrl || IsArrowKeyOwnedByFocusedControl()) return;
+                SeekRelativeSeconds(5);
                 e.Handled = true;
                 break;
 
             case VirtualKey.Up:
-                if (IsInteractiveFocused()) return;
+                if (ctrl || IsArrowKeyOwnedByFocusedControl()) return;
                 ChangeVolume(5);
                 e.Handled = true;
                 break;
 
             case VirtualKey.Down:
-                if (IsInteractiveFocused()) return;
+                if (ctrl || IsArrowKeyOwnedByFocusedControl()) return;
                 ChangeVolume(-5);
                 e.Handled = true;
                 break;
 
-            case VirtualKey.Escape:
-                if (_isFullscreen) ExitFullscreen();
+            case VirtualKey.M:
+                if (ctrl) return;
+                ToggleMute();
                 e.Handled = true;
                 break;
+
+            case VirtualKey.Escape:
+                if (_isFullscreen)
+                {
+                    ExitFullscreen();
+                    e.Handled = true;
+                }
+                break;
+        }
+    }
+
+    private static bool IsCtrlDown()
+    {
+        try
+        {
+            var state = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control);
+            return (state & Windows.UI.Core.CoreVirtualKeyStates.Down) == Windows.UI.Core.CoreVirtualKeyStates.Down;
+        }
+        catch
+        {
+            return false;
         }
     }
 
     private bool IsTextInputFocused()
     {
-        var element = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(RootGrid.XamlRoot);
-        return element is TextBox or RichEditBox or PasswordBox;
+        var element = FocusManager.GetFocusedElement(RootGrid.XamlRoot);
+        return element is TextBox or RichEditBox or PasswordBox or AutoSuggestBox;
     }
 
-    private bool IsInteractiveFocused()
+    private bool IsKeyOwnedByDropdown()
     {
-        var element = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(RootGrid.XamlRoot);
-        return element is ButtonBase or ToggleButton or ToggleSwitch or Slider or ComboBox;
+        var element = FocusManager.GetFocusedElement(RootGrid.XamlRoot);
+        return element is ComboBox or ToggleSwitch;
+    }
+
+    private bool IsArrowKeyOwnedByFocusedControl()
+    {
+        var element = FocusManager.GetFocusedElement(RootGrid.XamlRoot);
+        return element is ComboBox or ToggleSwitch or Slider;
     }
 }
