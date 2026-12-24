@@ -162,6 +162,7 @@ public sealed class PlaybackEngine : IDisposable
         {
             "--avcodec-hw=any",        // hardware decode (D3D11VA / DXVA2)
             "--no-video-title-show",
+            "--no-snapshot-preview",   // snapshots for lock-screen previews must not draw OSD on video
             "--verbose=0",
         }).ToArray();
 
@@ -471,10 +472,30 @@ public sealed class PlaybackEngine : IDisposable
     public void SetSubtitle(int id) => _player?.SetSpu(id);
     public void SetVideoTrack(int id) => _player?.SetVideoTrack(id);
 
-    public bool TakeSnapshot(string path)
+    public bool TakeSnapshot(string path) => TakeSnapshot(path, 0);
+
+    /// <summary>
+    /// Takes a snapshot. When <paramref name="maxDimension"/> is non-zero the snapshot is scaled
+    /// down so its larger side equals that value (used for the lock-screen media thumbnail).
+    /// </summary>
+    public bool TakeSnapshot(string path, uint maxDimension)
     {
         if (_player == null || _media == null) return false;
-        return _player.TakeSnapshot(0, path, 0, 0);
+        if (maxDimension == 0) return _player.TakeSnapshot(0, path, 0, 0);
+
+        try
+        {
+            uint width = 0, height = 0;
+            if (_player.Size(0, ref width, ref height) && width > 0 && height > 0)
+            {
+                return width >= height
+                    ? _player.TakeSnapshot(0, path, maxDimension, 0)
+                    : _player.TakeSnapshot(0, path, 0, maxDimension);
+            }
+        }
+        catch { }
+
+        return _player.TakeSnapshot(0, path, maxDimension, 0);
     }
 
     /// <summary>Builds a human-readable summary of the current media tracks (codecs, resolution, channels).</summary>

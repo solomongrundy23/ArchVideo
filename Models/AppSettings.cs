@@ -8,7 +8,7 @@ public sealed class AppSettings
     public bool AudioPassthrough { get; set; }      // Dolby Atmos / DD+ / TrueHD / DTS-HD via HDMI/SPDIF
     public bool ToneMapping { get; set; } = true;   // HDR -> SDR tone mapping
     public string Theme { get; set; } = "Dark";
-    public bool ShowSidebar { get; set; } = true;
+    public bool ShowSidebar { get; set; } = false;
     public bool AutoHideTransport { get; set; } = true;
     public bool Loop { get; set; }
     public bool Shuffle { get; set; }

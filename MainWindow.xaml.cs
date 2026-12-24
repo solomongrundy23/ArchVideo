@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using ArchVideo.Models;
 using ArchVideo.Services;
 using LibVLCSharp.Platforms.Windows;
@@ -54,8 +55,10 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         _settings = SettingsStore.Load();
+        _theme = _settings.Theme;
 
         ConfigureWindow();
+        ApplyTheme(_theme);
 
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         _uiTimer.Tick += (_, _) => UpdatePlaybackUi();
@@ -66,7 +69,7 @@ public sealed partial class MainWindow : Window
         _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _hideTimer.Tick += (_, _) =>
         {
-            if (_settings.AutoHideTransport && _engine.IsPlaying && !_isSeeking && !_pointerOverTransport)
+            if (_settings.AutoHideTransport && !_isMiniPlayer && _engine.IsPlaying && !_isSeeking && !_pointerOverTransport)
             {
                 SetTransportHidden(true);
             }
@@ -81,7 +84,12 @@ public sealed partial class MainWindow : Window
         };
 
         _engine.Ended += (_, _) => Dispatch(HandleEnded);
-        _engine.MediaReady += (_, _) => Dispatch(RefreshTrackCombos);
+        _engine.MediaReady += (_, _) => Dispatch(() =>
+        {
+            RefreshTrackCombos();
+            ScheduleSmtcThumbnail(500);
+            UpdateSmtcTimeline();
+        });
         _engine.ErrorOccurred += (_, _) => Dispatch(MarkCurrentUnplayable);
         _engine.StateChanged += (_, _) => Dispatch(UpdateTransportState);
 
@@ -100,7 +108,7 @@ public sealed partial class MainWindow : Window
         TransportBar.PointerExited += (_, _) =>
         {
             _pointerOverTransport = false;
-            if (_settings.AutoHideTransport && _engine.IsPlaying && !_isSeeking)
+            if (_settings.AutoHideTransport && !_isMiniPlayer && _engine.IsPlaying && !_isSeeking)
             {
                 _hideTimer.Stop();
                 _hideTimer.Start();
@@ -129,6 +137,8 @@ public sealed partial class MainWindow : Window
         RestoreState();
         LoadStartupArgs();
         SetupAccelerators();
+        SetupMediaControls();
+        SetupSessionNotifications();
         RootGrid.AddHandler(UIElement.PreviewKeyDownEvent, new KeyEventHandler(RootGrid_PreviewKeyDown), true);
         RootGrid.AllowDrop = true;
         RootGrid.DragOver += RootGrid_DragOver;
@@ -169,29 +179,6 @@ public sealed partial class MainWindow : Window
         {
             // window geometry is best effort
         }
-
-        ConfigureTitleBarColors();
-        ApplyBackdrop();
-    }
-
-    private void ConfigureTitleBarColors()
-    {
-        try
-        {
-            var bar = AppWindow.TitleBar;
-            bar.ButtonBackgroundColor = Colors.Transparent;
-            bar.ButtonInactiveBackgroundColor = Colors.Transparent;
-            bar.ButtonForegroundColor = Colors.White;
-            bar.ButtonInactiveForegroundColor = Colors.White;
-            bar.ButtonHoverForegroundColor = Colors.White;
-            bar.ButtonPressedForegroundColor = Colors.White;
-            bar.ButtonHoverBackgroundColor = Windows.UI.Color.FromArgb(0x22, 0xFF, 0xFF, 0xFF);
-            bar.ButtonPressedBackgroundColor = Windows.UI.Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF);
-        }
-        catch
-        {
-            // caption button theming is best effort
-        }
     }
 
     private void UpdateTitleBarInsets()
@@ -206,21 +193,6 @@ public sealed partial class MainWindow : Window
         catch
         {
             // keep the XAML fallback margin
-        }
-    }
-
-    private void ApplyBackdrop()
-    {
-        try
-        {
-            if (MicaController.IsSupported())
-            {
-                SystemBackdrop = new MicaBackdrop { Kind = MicaKind.Base };
-            }
-        }
-        catch
-        {
-            // backdrop is best effort
         }
     }
 
@@ -265,7 +237,7 @@ public sealed partial class MainWindow : Window
     private void RestoreState()
     {
         VolumeSlider.Value = Math.Clamp(_settings.Volume, 0, 100);
-        SpeedCombo.SelectedIndex = SpeedToIndex(_settings.Speed);
+        UpdateSpeedChecks();
         SidebarToggle.IsChecked = _settings.ShowSidebar;
         LoopToggle.IsChecked = _settings.Loop;
         ShuffleToggle.IsChecked = _settings.Shuffle;
@@ -306,6 +278,7 @@ public sealed partial class MainWindow : Window
             _settings.Volume = _engine.Volume;
             _settings.Muted = _engine.Muted;
             _settings.Speed = _engine.Rate;
+            _settings.Theme = _theme;
             _settings.AudioPassthrough = _engine.AudioPassthrough;
             _settings.ToneMapping = _engine.ToneMapping;
             _settings.ShowSidebar = SidebarToggle.IsChecked == true;
@@ -427,11 +400,12 @@ public sealed partial class MainWindow : Window
         }
 
         UpdateVolumeGlyph();
+        UpdateMediaSession();
     }
 
     private void UpdateTransportState()
     {
-        if (!_engine.IsPlaying)
+        if (!_engine.IsPlaying || _isMiniPlayer)
         {
             _hideTimer.Stop();
             SetTransportHidden(false);
@@ -441,6 +415,7 @@ public sealed partial class MainWindow : Window
             _hideTimer.Stop();
             _hideTimer.Start();
         }
+        UpdateSmtcPlaybackStatus();
         UpdatePlaybackUi();
     }
 
@@ -511,7 +486,9 @@ public sealed partial class MainWindow : Window
         UpdatePlaybackUi();
     }
 
-    private void StopButton_Click(object sender, RoutedEventArgs e)
+    private void StopButton_Click(object sender, RoutedEventArgs e) => StopPlayback();
+
+    private void StopPlayback()
     {
         _engine.Unload();
         if (_current != null) _current.IsPlaying = false;
@@ -524,6 +501,7 @@ public sealed partial class MainWindow : Window
         _transportHidden = false;
         _seekLockUntil = default;
         try { PlaylistList.SelectedIndex = -1; } catch { }
+        UpdateSmtcPlaybackStatus();
         UpdatePlaybackUi();
     }
 
@@ -577,6 +555,8 @@ public sealed partial class MainWindow : Window
         _seekTargetSeconds = seconds;
         _seekLockUntil = DateTime.UtcNow.AddMilliseconds(800);
         TimeLabel.Text = FormatTime(TimeSpan.FromSeconds(seconds));
+        ScheduleSmtcThumbnail(450);
+        UpdateSmtcTimeline();
 
         if (length > TimeSpan.Zero)
         {
@@ -620,12 +600,33 @@ public sealed partial class MainWindow : Window
         VolumeGlyph.Glyph = _engine.Muted || _engine.Volume == 0 ? MuteGlyphConst : VolumeGlyphConst;
     }
 
-    private void SpeedCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void Speed_Click(object sender, RoutedEventArgs e)
     {
-        var speed = SpeedFromIndex(SpeedCombo.SelectedIndex);
-        if (speed <= 0) return;
-        _engine.Rate = speed;
+        if (sender is FrameworkElement { Tag: string tag } &&
+            double.TryParse(tag, NumberStyles.Float, CultureInfo.InvariantCulture, out var speed) &&
+            speed > 0)
+        {
+            SetSpeed(speed);
+        }
+    }
+
+    private void SetSpeed(double speed)
+    {
+        _engine.Rate = (float)speed;
         _settings.Speed = speed;
+        UpdateSpeedChecks();
+        UpdateSmtcPlaybackRate();
+    }
+
+    private void UpdateSpeedChecks()
+    {
+        Speed025Item.Icon = Math.Abs(_settings.Speed - 0.25) < 0.001 ? CheckIcon() : null;
+        Speed05Item.Icon = Math.Abs(_settings.Speed - 0.5) < 0.001 ? CheckIcon() : null;
+        Speed075Item.Icon = Math.Abs(_settings.Speed - 0.75) < 0.001 ? CheckIcon() : null;
+        Speed1Item.Icon = Math.Abs(_settings.Speed - 1.0) < 0.001 ? CheckIcon() : null;
+        Speed125Item.Icon = Math.Abs(_settings.Speed - 1.25) < 0.001 ? CheckIcon() : null;
+        Speed15Item.Icon = Math.Abs(_settings.Speed - 1.5) < 0.001 ? CheckIcon() : null;
+        Speed2Item.Icon = Math.Abs(_settings.Speed - 2.0) < 0.001 ? CheckIcon() : null;
     }
 
     private void FullscreenButton_Click(object sender, RoutedEventArgs e) => ToggleFullscreen();
@@ -860,7 +861,7 @@ public sealed partial class MainWindow : Window
 
     private void VideoArea_PointerExited(object sender, PointerRoutedEventArgs e)
     {
-        if (_settings.AutoHideTransport && _engine.IsPlaying && !_isSeeking)
+        if (_settings.AutoHideTransport && !_isMiniPlayer && _engine.IsPlaying && !_isSeeking)
         {
             _hideTimer.Stop();
             _hideTimer.Start();
@@ -870,7 +871,7 @@ public sealed partial class MainWindow : Window
     private void ShowTransport()
     {
         SetTransportHidden(false);
-        if (_settings.AutoHideTransport && _engine.IsPlaying && !_isSeeking)
+        if (_settings.AutoHideTransport && !_isMiniPlayer && _engine.IsPlaying && !_isSeeking)
         {
             _hideTimer.Stop();
             _hideTimer.Start();
@@ -897,6 +898,7 @@ public sealed partial class MainWindow : Window
     {
         try
         {
+            if (_isMiniPlayer) SetMiniPlayerMode(false);
             var pos = AppWindow.Position;
             var size = AppWindow.Size;
             if (size.Width > 0 && size.Height > 0)
@@ -943,18 +945,6 @@ public sealed partial class MainWindow : Window
     private static string FormatTime(TimeSpan t) =>
         t.TotalHours >= 1 ? t.ToString(@"h\:mm\:ss") : t.ToString(@"m\:ss");
 
-    private static int SpeedToIndex(double speed) => speed switch
-    {
-        0.25 => 0, 0.5 => 1, 0.75 => 2, 1.0 => 3, 1.25 => 4, 1.5 => 5, 2.0 => 6,
-        _ => 3,
-    };
-
-    private static float SpeedFromIndex(int index) => index switch
-    {
-        0 => 0.25f, 1 => 0.5f, 2 => 0.75f, 3 => 1f, 4 => 1.25f, 5 => 1.5f, 6 => 2f,
-        _ => 1f,
-    };
-
     private void Dispatch(Action action)
     {
         if (DispatcherQueue.HasThreadAccess) action();
@@ -969,6 +959,8 @@ public sealed partial class MainWindow : Window
         _saveTimer.Stop();
         _hideTimer.Stop();
         _resizeTimer.Stop();
+        CleanupMediaControls();
+        CleanupSessionNotifications();
         try { PlayerView.MediaPlayer = null; } catch { }
         _engine.Dispose();
     }

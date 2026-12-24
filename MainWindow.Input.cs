@@ -15,6 +15,7 @@ public sealed partial class MainWindow
         AddAccelerator(VirtualKey.N, VirtualKeyModifiers.Control, () => PlayNext(fromUser: true));
         AddAccelerator(VirtualKey.P, VirtualKeyModifiers.Control, () => PlayPrevious(fromUser: true));
         AddAccelerator(VirtualKey.M, VirtualKeyModifiers.Control, ToggleMute);
+        AddAccelerator(VirtualKey.M, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, ToggleMiniPlayer);
         AddAccelerator(VirtualKey.Left, VirtualKeyModifiers.Control, () => SeekRelativeSeconds(-30));
         AddAccelerator(VirtualKey.Right, VirtualKeyModifiers.Control, () => SeekRelativeSeconds(30));
         AddAccelerator(VirtualKey.Up, VirtualKeyModifiers.Control, () => ChangeVolume(5));
@@ -93,6 +94,12 @@ public sealed partial class MainWindow
                 if (_isFullscreen)
                 {
                     ExitFullscreen();
+                    e.Handled = true;
+                }
+                else if (_isMiniPlayer)
+                {
+                    _miniAutoFromLock = false;
+                    SetMiniPlayerMode(false);
                     e.Handled = true;
                 }
                 break;
