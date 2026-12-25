@@ -5,9 +5,10 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:local="using:ArchVideo"
     xmlns:models="using:ArchVideo.Models"
-    xmlns:vlc="using:LibVLCSharp.Platforms.Windows">
+    xmlns:vlc="using:LibVLCSharp.Platforms.Windows"
+    xmlns:win2d="using:Microsoft.Graphics.Canvas.UI.Xaml">
 
-    <Grid x:Name="RootGrid" Background="Transparent">
+    <Grid x:Name="RootGrid" Background="Transparent" KeyboardAcceleratorPlacementMode="Hidden">
         <Grid.Resources>
             <Style x:Key="IconButtonStyle" TargetType="Button">
                 <Setter Property="Width" Value="36"/>
@@ -139,14 +140,34 @@
                     </StackPanel>
                 </StackPanel>
 
+                <!-- Animated opening indicator (shown for loads that take noticeable time). -->
+                <Border x:Name="LoadingOverlay" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        Background="#D9101014" CornerRadius="12" Padding="18,13" BorderBrush="#33FFFFFF" BorderThickness="1"
+                        Visibility="Collapsed" Opacity="0" IsHitTestVisible="False">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <ProgressRing x:Name="LoadingRing" Width="30" Height="30" IsActive="False" Foreground="White" VerticalAlignment="Center"/>
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Открытие…" Foreground="White" FontSize="14" FontWeight="SemiBold"/>
+                            <TextBlock x:Name="LoadingDetail" Text="Подготовка файла" Foreground="#B3FFFFFF" FontSize="11"
+                                       MaxWidth="260" TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
                 <!-- Transport bar overlay -->
-                <Border x:Name="TransportBar" VerticalAlignment="Bottom" Background="#B3000000" Padding="12,4,12,8" Visibility="Collapsed"
+                <Border x:Name="TransportBar" VerticalAlignment="Bottom" Padding="0" Background="Transparent" Visibility="Collapsed"
                         RequestedTheme="Dark">
                     <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto"/>
-                            <RowDefinition Height="Auto"/>
-                        </Grid.RowDefinitions>
+                        <!-- Live video backdrop blur + translucent theme tint, behind the controls. -->
+                        <win2d:CanvasControl x:Name="TransportBlurCanvas" IsHitTestVisible="False" ClearColor="Transparent"
+                                             Draw="TransportBlurCanvas_Draw"/>
+                        <Border x:Name="TransportTintLayer" Background="#B3000000" IsHitTestVisible="False"/>
+
+                        <Grid Padding="12,4,12,8">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
 
                         <Slider x:Name="SeekSlider" Grid.Row="0" Minimum="0" Maximum="1" Value="0"
                                 IsThumbToolTipEnabled="False" StepFrequency="1" SmallChange="1" LargeChange="10"
@@ -192,6 +213,7 @@
                             <Button Grid.Column="8" Style="{StaticResource TransportButtonStyle}" Click="SnapshotMenuItem_Click" ToolTipService.ToolTip="Снимок кадра">
                                 <FontIcon Glyph="&#xE722;" FontSize="16"/>
                             </Button>
+                        </Grid>
                         </Grid>
                     </Grid>
                 </Border>

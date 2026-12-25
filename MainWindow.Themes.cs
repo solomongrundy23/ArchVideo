@@ -88,7 +88,7 @@ public sealed partial class MainWindow
         AppTitleText.Foreground = new SolidColorBrush(ColorFromHex(titleColor));
         PlaylistHeader.Foreground = new SolidColorBrush(ColorFromHex(titleColor));
 
-        TransportBar.Background = new SolidColorBrush(ColorFromHex(_theme == "NewYear" ? "#FF0A1A10" : "#B3000000"));
+        TransportTintLayer.Background = new SolidColorBrush(ColorFromHex(_theme == "NewYear" ? "#B30A1A10" : "#B3000000"));
         if (_theme == "NewYear")
         {
             TransportBar.BorderBrush = new SolidColorBrush(ColorFromHex("#FF1E5A36"));

@@ -73,9 +73,8 @@ public sealed partial class MainWindow
                 }
 
                 TitleBarControls.Visibility = Visibility.Collapsed;
-                MiniRestoreButton.Visibility = Visibility.Visible;
-                Sidebar.Visibility = Visibility.Collapsed;
-                SidebarColumn.Width = new GridLength(0);
+                SetMiniRestoreVisible(true);
+                CollapseSidebarImmediate();
                 _hideTimer.Stop();
                 SetTransportHidden(false);
 
@@ -100,7 +99,7 @@ public sealed partial class MainWindow
                 }
 
                 TitleBarControls.Visibility = Visibility.Visible;
-                MiniRestoreButton.Visibility = Visibility.Collapsed;
+                SetMiniRestoreVisible(false);
                 UpdateSidebarVisibility();
                 if (_normalBounds.Width > 0 && _normalBounds.Height > 0)
                 {

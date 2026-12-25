@@ -3,6 +3,7 @@ using System.Globalization;
 using ArchVideo.Models;
 using ArchVideo.Services;
 using LibVLCSharp.Platforms.Windows;
+using LibVLCSharp.Shared;
 using Microsoft.UI;
 using Microsoft.UI.Composition.SystemBackdrops;
 using Microsoft.UI.Dispatching;
@@ -54,6 +55,7 @@ public sealed partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        InitializeAnimations();
         _settings = SettingsStore.Load();
         _theme = _settings.Theme;
 
@@ -61,7 +63,11 @@ public sealed partial class MainWindow : Window
         ApplyTheme(_theme);
 
         _uiTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
-        _uiTimer.Tick += (_, _) => UpdatePlaybackUi();
+        _uiTimer.Tick += (_, _) =>
+        {
+            UpdatePlaybackUi();
+            TickTransportBlur();
+        };
 
         _saveTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
         _saveTimer.Tick += (_, _) => SaveState();
@@ -83,14 +89,19 @@ public sealed partial class MainWindow : Window
             _engine.RefreshFrame();
         };
 
-        _engine.Ended += (_, _) => Dispatch(HandleEnded);
+        _engine.Ended += (_, _) => Dispatch(() =>
+        {
+            // Ignore EndReached left over from a media that was already superseded.
+            if (_isClosed || _engine.IsOpening) return;
+            HandleEnded();
+        });
         _engine.MediaReady += (_, _) => Dispatch(() =>
         {
             RefreshTrackCombos();
             ScheduleSmtcThumbnail(500);
             UpdateSmtcTimeline();
         });
-        _engine.ErrorOccurred += (_, _) => Dispatch(MarkCurrentUnplayable);
+        _engine.ErrorOccurred += (_, _) => Dispatch(HandleEngineError);
         _engine.StateChanged += (_, _) => Dispatch(UpdateTransportState);
 
         // Slider handles PointerPressed/PointerReleased internally, so a plain XAML
@@ -99,21 +110,6 @@ public sealed partial class MainWindow : Window
         SeekSlider.AddHandler(UIElement.PointerReleasedEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
         SeekSlider.AddHandler(UIElement.PointerCanceledEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
         SeekSlider.AddHandler(UIElement.PointerCaptureLostEvent, new PointerEventHandler(SeekSlider_PointerReleased), true);
-
-        TransportBar.PointerEntered += (_, _) =>
-        {
-            _pointerOverTransport = true;
-            ShowTransport();
-        };
-        TransportBar.PointerExited += (_, _) =>
-        {
-            _pointerOverTransport = false;
-            if (_settings.AutoHideTransport && !_isMiniPlayer && _engine.IsPlaying && !_isSeeking)
-            {
-                _hideTimer.Stop();
-                _hideTimer.Start();
-            }
-        };
 
         RootGrid.Loaded += (_, _) =>
         {
@@ -128,6 +124,10 @@ public sealed partial class MainWindow : Window
             UpdateTitleBarInsets();
             _resizeTimer.Stop();
             _resizeTimer.Start();
+        };
+        VideoArea.SizeChanged += (_, _) =>
+        {
+            try { if (_transportBlurBitmap != null) TransportBlurCanvas.Invalidate(); } catch { }
         };
         Activated += MainWindow_Activated;
 
@@ -244,7 +244,7 @@ public sealed partial class MainWindow : Window
         AutoHideToggle.IsChecked = _settings.AutoHideTransport;
         PassthroughToggle.IsChecked = _settings.AudioPassthrough;
         ToneMappingToggle.IsChecked = _settings.ToneMapping;
-        UpdateSidebarVisibility();
+        UpdateSidebarVisibility(animate: false);
 
         foreach (var path in _settings.Playlist)
         {
@@ -318,8 +318,11 @@ public sealed partial class MainWindow : Window
         var playing = _engine.IsPlaying;
         PlayGlyph.Glyph = playing ? PauseGlyphConst : PlayGlyphConst;
 
+        var opening = _engine.IsOpening || _prepareBusy > 0;
+        UpdateLoadingOverlay(opening);
+
         var hasMedia = _engine.HasMedia;
-        Placeholder.Visibility = hasMedia ? Visibility.Collapsed : Visibility.Visible;
+        SetPlaceholderVisible(!hasMedia && !opening);
         VideoCover.Visibility = hasMedia ? Visibility.Collapsed : Visibility.Visible;
         TransportBar.Visibility = hasMedia ? Visibility.Visible : Visibility.Collapsed;
 
@@ -431,6 +434,17 @@ public sealed partial class MainWindow : Window
             }
         }
         PlayNext(fromUser: false);
+    }
+
+    private async void HandleEngineError()
+    {
+        // libVLC can report an error from a media that was stopped during a rapid file switch.
+        // Give the current load a moment to settle and ignore stale errors from superseded loads.
+        var generation = _engine.LoadGeneration;
+        await Task.Delay(220);
+        if (_isClosed || generation != _engine.LoadGeneration) return;
+        if (_engine.IsPlaying || _engine.State is VLCState.Paused or VLCState.Opening or VLCState.Buffering) return;
+        MarkCurrentUnplayable();
     }
 
     private void MarkCurrentUnplayable()
@@ -719,13 +733,6 @@ public sealed partial class MainWindow : Window
         UpdateSidebarVisibility();
     }
 
-    private void UpdateSidebarVisibility()
-    {
-        var show = SidebarToggle.IsChecked == true;
-        SidebarColumn.Width = show ? new GridLength(320) : new GridLength(0);
-        Sidebar.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
-    }
-
     private void LoopToggle_Click(object sender, RoutedEventArgs e) => _settings.Loop = LoopToggle.IsChecked == true;
 
     private void ShuffleToggle_Click(object sender, RoutedEventArgs e) => _settings.Shuffle = ShuffleToggle.IsChecked == true;
@@ -813,9 +820,28 @@ public sealed partial class MainWindow : Window
         ShowTransport();
     }
 
+    private bool IsPointerOverTransport(PointerRoutedEventArgs e)
+    {
+        try
+        {
+            if (TransportBar.Visibility != Visibility.Visible || _transportHidden) return false;
+            var p = e.GetCurrentPoint(TransportBar).Position;
+            return p.X >= 0 && p.Y >= 0 && p.X <= TransportBar.ActualWidth && p.Y <= TransportBar.ActualHeight;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private void RootGrid_PointerMoved(object sender, PointerRoutedEventArgs e)
     {
         ShowTransport();
+
+        // Child controls (sliders, buttons) are the actual hit-test targets, so parent
+        // PointerEntered/Exited events are not reliable for keeping the bar visible.
+        _pointerOverTransport = IsPointerOverTransport(e);
+        if (_pointerOverTransport) _hideTimer.Stop();
     }
 
     private void VideoArea_PointerPressed(object sender, PointerRoutedEventArgs e)
@@ -861,6 +887,16 @@ public sealed partial class MainWindow : Window
 
     private void VideoArea_PointerExited(object sender, PointerRoutedEventArgs e)
     {
+        // Moving onto a control inside the transport bar can raise VideoArea.PointerExited;
+        // don't treat that as leaving the bar.
+        if (IsPointerOverTransport(e))
+        {
+            _pointerOverTransport = true;
+            _hideTimer.Stop();
+            return;
+        }
+
+        _pointerOverTransport = false;
         if (_settings.AutoHideTransport && !_isMiniPlayer && _engine.IsPlaying && !_isSeeking)
         {
             _hideTimer.Stop();
@@ -880,10 +916,16 @@ public sealed partial class MainWindow : Window
 
     private void SetTransportHidden(bool hidden)
     {
+        if (_transportHidden == hidden)
+        {
+            if (hidden) _pointerOverTransport = false;
+            return;
+        }
+
         if (hidden) _pointerOverTransport = false;
         _transportHidden = hidden;
-        TransportBar.Opacity = hidden ? 0 : 1;
         TransportBar.IsHitTestVisible = !hidden;
+        AnimateTransportBar(hidden);
     }
 
     // ===================== Fullscreen =====================
@@ -959,8 +1001,10 @@ public sealed partial class MainWindow : Window
         _saveTimer.Stop();
         _hideTimer.Stop();
         _resizeTimer.Stop();
+        StopAllAnimations();
         CleanupMediaControls();
         CleanupSessionNotifications();
+        CleanupTransportBlur();
         try { PlayerView.MediaPlayer = null; } catch { }
         _engine.Dispose();
     }
